@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import Header from '../components/Header'
 import PenTabs from '../components/PenTabs'
 import PenToolbar from '../components/PenToolbar'
@@ -10,7 +10,12 @@ import { penMeta } from '../mockData'
 export default function TeamListPage() {
   const { teams, loading, isFallback, canWrite, resetAll } = useTeamsContext()
   const navigate = useNavigate()
-  const [activePen, setActivePen] = useState('TARC1')
+  // Active țarc lives in the URL (?tarc=TARC2) so going back from a group's
+  // page — or reloading — lands on the same tab instead of Țarc 1.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tarcParam = searchParams.get('tarc')
+  const activePen = penMeta[tarcParam] ? tarcParam : 'TARC1'
+  const setActivePen = (pen) => setSearchParams({ tarc: pen }, { replace: true })
   const [onlyPending, setOnlyPending] = useState(false)
 
   const allDogs = useMemo(() => teams.flatMap((t) => t.dogs), [teams])

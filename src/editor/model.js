@@ -78,7 +78,7 @@ export function tarcFor(model, pen) {
 }
 
 export const groupTitle = (g) =>
-  `${g.boxes.length ? g.boxes.join(' / ') : 'fără cutie'} — ${g.dogs.map((d) => d.name).join(' / ') || 'gol'}`
+  `${g.boxes.length ? g.boxes.join(' / ') : 'fără padoc'} — ${g.dogs.map((d) => d.name).join(' / ') || 'gol'}`
 
 const w = (sheet, row, col, expected, value) => ({ sheet, row, col, expected, value })
 

@@ -90,7 +90,7 @@ export default function EditPage() {
                   <div className="edit-group-head">
                     <div>
                       <div className="edit-group-boxes">
-                        {g.boxes.length ? `Padoc ${g.boxes.join(' / ')}` : 'Fără cutie'}
+                        {g.boxes.length ? `Padoc ${g.boxes.join(' / ')}` : 'Fără padoc'}
                       </div>
                       <div className="edit-group-sub">{g.dogs.length} {g.dogs.length === 1 ? 'câine' : 'câini'}</div>
                     </div>

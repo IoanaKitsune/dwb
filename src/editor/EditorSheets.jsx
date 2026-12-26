@@ -47,7 +47,7 @@ function GroupSelect({ model, value, onChange, exceptRow, allowNone }) {
           <optgroup key={pen} label={penMeta[pen].label}>
             {groups.map((g) => (
               <option key={g.rowNum} value={g.rowNum} disabled={!g.boxes.length}>
-                {groupTitle(g)}{g.boxes.length ? '' : ' (adaugă întâi o cutie)'}
+                {groupTitle(g)}{g.boxes.length ? '' : ' (adaugă întâi un padoc)'}
               </option>
             ))}
           </optgroup>
@@ -108,7 +108,7 @@ function DogFields({ form, setForm, showBox }) {
         </div>
       </div>
       {showBox && (
-        <label className="field-label">Cutie (Nr. Padoc)<input className="field" value={form.box} onChange={set('box')} /></label>
+        <label className="field-label">Nr. Padoc<input className="field" value={form.box} onChange={set('box')} /></label>
       )}
     </>
   )
@@ -175,7 +175,7 @@ export function DogSheet({ dog, model, editor, onClose, defaultPen }) {
             </Section>
 
             <Section title="Scoate într-un grup nou">
-              <label className="field-label">Cutie nouă (Nr. Padoc)
+              <label className="field-label">Nr. padoc nou
                 <input className="field" value={newBox} onChange={(e) => setNewBox(e.target.value)} placeholder="ex. 42" />
               </label>
               <div className="field-label">Țarc<PenPicker value={newPen} onChange={setNewPen} /></div>
@@ -210,7 +210,7 @@ export function GroupSheet({ group, model, editor, onClose, onOpenDog }) {
   const clash = splitBoxes(boxesText).map((b) => groupWithBox(model, b, group.rowNum)).find(Boolean)
 
   return (
-    <BottomSheet title={`Grup ${group.boxes.join(' / ') || 'fără cutie'}`} subtitle={penMeta[group.pen].label} onClose={onClose}>
+    <BottomSheet title={`Grup ${group.boxes.join(' / ') || 'fără padoc'}`} subtitle={penMeta[group.pen].label} onClose={onClose}>
       <fieldset className="sheet-body" disabled={editor.busy}>
         <Section title="Câini în grup">
           {group.dogs.length ? (
@@ -314,7 +314,7 @@ export function NewGroupSheet({ model, editor, onClose, defaultPen }) {
     <BottomSheet title="Grup nou" onClose={onClose}>
       <fieldset className="sheet-body" disabled={editor.busy}>
         <Section title="Țarc"><PenPicker value={pen} onChange={setPen} /></Section>
-        <Section title="padocuri (Nr. Padoc)" hint="Câinii din aceste padocuri vor face parte din grup. Mai multe padocuri: 10 / 33.">
+        <Section title="Padocuri" hint="Câinii din aceste padocuri vor face parte din grup. Mai multe padocuri: 10 / 33.">
           <input className="field" value={boxesText} onChange={(e) => setBoxesText(e.target.value)} placeholder="ex. 42" />
           {clash && <div className="sheet-warning">Padocul e deja în grupul {groupTitle(clash)} ({penMeta[clash.pen].label}).</div>}
         </Section>
