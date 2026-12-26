@@ -88,3 +88,40 @@ export async function addComment(id, text) {
     return null
   }
 }
+
+// --- Editor (/editeaza) ----------------------------------------------------
+// All return the fresh raw sheet data ({ success, groups, dogs, error? }) so
+// the editor never needs a separate re-fetch after a write. A stale
+// "expected" value comes back as { success: false, error: 'conflict', ...raw }.
+
+async function editorRequest(init, query = '') {
+  if (!APPS_SCRIPT_URL) return { success: false, error: 'read-only' }
+  try {
+    const res = await fetch(APPS_SCRIPT_URL + query, init)
+    if (!res.ok) throw new Error(`Apps Script request failed: ${res.status}`)
+    return await res.json()
+  } catch (e) {
+    console.warn('Apps Script editor request failed:', e.message)
+    return { success: false, error: 'network' }
+  }
+}
+
+export function fetchRaw() {
+  return editorRequest(undefined, '?action=raw')
+}
+
+// writes: [{ sheet: 'Grupuri'|'Catei', row, col, expected, value }]
+export function editCells(writes) {
+  return editorRequest({
+    method: 'POST',
+    body: new URLSearchParams({ action: 'edit', writes: JSON.stringify(writes) }),
+  })
+}
+
+// Resolves with { ..., rowNum } of the newly written row on success.
+export function appendRow(sheet, values) {
+  return editorRequest({
+    method: 'POST',
+    body: new URLSearchParams({ action: 'append', sheet, values: JSON.stringify(values) }),
+  })
+}

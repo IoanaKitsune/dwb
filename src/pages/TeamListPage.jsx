@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Header from '../components/Header'
 import PenTabs from '../components/PenTabs'
 import PenToolbar from '../components/PenToolbar'
@@ -8,6 +9,7 @@ import { penMeta } from '../mockData'
 
 export default function TeamListPage() {
   const { teams, loading, isFallback, canWrite, resetAll } = useTeamsContext()
+  const navigate = useNavigate()
   const [activePen, setActivePen] = useState('TARC1')
   const [onlyPending, setOnlyPending] = useState(false)
 
@@ -31,7 +33,13 @@ export default function TeamListPage() {
 
   return (
     <>
-      <Header total={total} walked={walkedCount} waiting={waiting} onReset={resetAll} />
+      <Header
+        total={total}
+        walked={walkedCount}
+        waiting={waiting}
+        onReset={resetAll}
+        onEdit={canWrite ? () => navigate('/editeaza') : undefined}
+      />
 
       <PenTabs penMeta={penMeta} counts={counts} active={activePen} onChange={setActivePen} />
 

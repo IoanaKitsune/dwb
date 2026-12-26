@@ -1,6 +1,6 @@
 import './Header.css'
 
-export default function Header({ total, walked, waiting, onReset }) {
+export default function Header({ total, walked, waiting, onReset, onEdit }) {
   const pct = total > 0 ? Math.round((walked / total) * 100) : 0
 
   const handleReset = () => {
@@ -18,9 +18,16 @@ export default function Header({ total, walked, waiting, onReset }) {
             <div className="header-title">Dogs Without Borders</div>
           </div>
         </div>
-        <button className="header-reset" onClick={handleReset} aria-label="Resetare">
-          ↺ Resetare
-        </button>
+        <div className="header-buttons">
+          {onEdit && (
+            <button className="header-reset" onClick={onEdit} aria-label="Editează" title="Editează">
+              <span aria-hidden="true">✎</span><span className="header-btn-text"> Editează</span>
+            </button>
+          )}
+          <button className="header-reset" onClick={handleReset} aria-label="Resetare" title="Resetare">
+            <span aria-hidden="true">↺</span><span className="header-btn-text"> Resetare</span>
+          </button>
+        </div>
       </div>
 
       <div className="progress-card">

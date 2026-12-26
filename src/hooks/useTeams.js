@@ -208,5 +208,5 @@ export function useTeams() {
     }
   }, [load])
 
-  return { teams, loading, isFallback, canWrite, toggleDogWalked, addComment, resetAll }
+  return { teams, loading, isFallback, canWrite, toggleDogWalked, addComment, resetAll, refresh: load }
 }

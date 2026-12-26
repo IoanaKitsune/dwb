@@ -180,13 +180,26 @@ function jsonOutput(obj) {
 
 function doGet(e) {
   var ss = SpreadsheetApp.getActiveSpreadsheet()
+  if (e && e.parameter && e.parameter.action === 'raw') return jsonOutput(rawData(ss))
   var grupuriRows = ss.getSheetByName(GRUPURI_SHEET).getDataRange().getValues()
   var dogRows = ss.getSheetByName(CATEI_SHEET).getDataRange().getValues()
   return jsonOutput({ teams: buildTeams(grupuriRows, dogRows) })
 }
 
 function doPost(e) {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CATEI_SHEET)
+  var ss = SpreadsheetApp.getActiveSpreadsheet()
+  if (e.parameter.action === 'edit') {
+    return jsonOutput(withLock(function () {
+      return applyEdits(ss, JSON.parse(e.parameter.writes || '[]'))
+    }))
+  }
+  if (e.parameter.action === 'append') {
+    return jsonOutput(withLock(function () {
+      return appendRowTo(ss, e.parameter.sheet, JSON.parse(e.parameter.values || '[]'))
+    }))
+  }
+
+  var sheet = ss.getSheetByName(CATEI_SHEET)
 
   if (e.parameter.action === 'resetAll') {
     var rows = sheet.getDataRange().getValues()
@@ -221,4 +234,241 @@ function doPost(e) {
   sheet.getRange(rowNum, C_COL.A_FOST_SCOS + 1).setValue(walked ? 'TRUE' : 'FALSE')
 
   return jsonOutput({ success: true })
+}
+
+// ---------------------------------------------------------------------------
+// Editor ("/editeaza" page) — raw read + guarded cell writes.
+//
+// The editor composes every change on the client as a list of single-cell
+// writes { sheet, row (1-based), col (0-based), expected, value }. Every
+// "expected" value is checked before anything is written, so if another
+// volunteer changed the same cell meanwhile the whole edit is refused
+// ("conflict") instead of silently overwriting their change. Only data
+// columns are writable: Grupuri A-C, Catei A-D (never the walked checkbox or
+// the notes history).
+//
+// After every edit, "Căței în Padoc" is rewritten for each group the edit
+// touched, from the names of the dogs now matched to its boxes.
+// ---------------------------------------------------------------------------
+
+var EDITOR_TIP = /prietenos|fricos|inactiv/i
+var WRITABLE_COLS = { Grupuri: 2, Catei: 3 } // highest writable 0-based col
+
+function withLock(fn) {
+  var lock = LockService.getScriptLock()
+  lock.waitLock(15000)
+  try {
+    return fn()
+  } catch (err) {
+    return { success: false, error: String(err) }
+  } finally {
+    lock.releaseLock()
+  }
+}
+
+function rawData(ss) {
+  var gRows = ss.getSheetByName(GRUPURI_SHEET).getDataRange().getValues()
+  var cRows = ss.getSheetByName(CATEI_SHEET).getDataRange().getValues()
+  var groups = []
+  var dogs = []
+
+  for (var i = 0; i < gRows.length; i++) {
+    var tarc = cell(gRows[i], G_COL.TARC)
+    var pen = normalizePen(tarc)
+    if (!pen) continue
+    groups.push({
+      rowNum: i + 1,
+      tarc: tarc,
+      pen: pen,
+      idPadoc: cell(gRows[i], G_COL.ID_PADOC),
+      names: cell(gRows[i], G_COL.CATEI_IN_PADOC),
+    })
+  }
+
+  for (var j = 0; j < cRows.length; j++) {
+    var name = dash(cell(cRows[j], C_COL.NAME))
+    if (!name || name.toUpperCase() === 'TOTAL') continue
+    var tip = cell(cRows[j], C_COL.TIP)
+    if (!EDITOR_TIP.test(tip)) continue
+    dogs.push({
+      rowNum: j + 1,
+      name: cell(cRows[j], C_COL.NAME),
+      idPadoc: cell(cRows[j], C_COL.ID_PADOC),
+      harness: cell(cRows[j], C_COL.HARNESS),
+      tip: tip,
+    })
+  }
+
+  return { success: true, groups: groups, dogs: dogs }
+}
+
+function sheetFor(ss, name) {
+  if (name === GRUPURI_SHEET || name === CATEI_SHEET) return ss.getSheetByName(name)
+  return null
+}
+
+function addBoxes(set, raw) {
+  splitList(raw === undefined || raw === null ? '' : String(raw)).forEach(function (b) { set[b] = true })
+}
+
+function applyEdits(ss, writes) {
+  if (!writes.length) return { success: false, error: 'no writes' }
+  var cRows = ss.getSheetByName(CATEI_SHEET).getDataRange().getValues()
+  var affectedBoxes = {}
+  var touchedGroups = {}
+  var namesWritten = {}
+
+  for (var i = 0; i < writes.length; i++) {
+    var w = writes[i]
+    var sheet = sheetFor(ss, w.sheet)
+    if (!sheet || !(w.row >= 2) || !(w.col >= 0) || w.col > WRITABLE_COLS[w.sheet]) {
+      return { success: false, error: 'invalid write' }
+    }
+    if (w.expected !== undefined && w.expected !== null) {
+      var current = String(sheet.getRange(w.row, w.col + 1).getValue()).trim()
+      if (current !== String(w.expected).trim()) {
+        var conflict = rawData(ss)
+        conflict.success = false
+        conflict.error = 'conflict'
+        return conflict
+      }
+    }
+    if (w.sheet === CATEI_SHEET) {
+      addBoxes(affectedBoxes, w.expected)
+      addBoxes(affectedBoxes, w.value)
+      if (cRows[w.row - 1]) addBoxes(affectedBoxes, cell(cRows[w.row - 1], C_COL.ID_PADOC))
+    } else {
+      touchedGroups[w.row] = true
+      if (w.col === G_COL.CATEI_IN_PADOC) namesWritten[w.row] = true
+    }
+  }
+
+  var wasBoxMatched = boxMatchedRows(ss)
+  writes.forEach(function (w) {
+    var range = sheetFor(ss, w.sheet).getRange(w.row, w.col + 1)
+    // Plain-text format so a box like "10/12" isn't auto-parsed into a date.
+    range.setNumberFormat('@')
+    range.setValue(w.value === undefined || w.value === null ? '' : String(w.value))
+  })
+
+  SpreadsheetApp.flush()
+  syncGroupNames(ss, affectedBoxes, touchedGroups, wasBoxMatched, namesWritten)
+  return rawData(ss)
+}
+
+// First empty row right after the last real entry; inserts one if the next
+// row is taken (e.g. by a TOTAL row) so existing entries never shift rows.
+function nextFreeRow(sheet, isEntry) {
+  var rows = sheet.getDataRange().getValues()
+  var last = 1
+  for (var i = 0; i < rows.length; i++) if (isEntry(rows[i])) last = i + 1
+  var next = rows[last]
+  var nextEmpty = !next || next.every(function (v) { return String(v).trim() === '' })
+  if (!nextEmpty) sheet.insertRowAfter(last)
+  return last + 1
+}
+
+function appendRowTo(ss, sheetName, values) {
+  var sheet = sheetFor(ss, sheetName)
+  if (!sheet || !values.length || values.length > WRITABLE_COLS[sheetName] + 1) {
+    return { success: false, error: 'invalid append' }
+  }
+  var isEntry = sheetName === GRUPURI_SHEET
+    ? function (r) { return normalizePen(cell(r, G_COL.TARC)) !== null }
+    : function (r) { return EDITOR_TIP.test(cell(r, C_COL.TIP)) }
+  var row = nextFreeRow(sheet, isEntry)
+  var wasBoxMatched = boxMatchedRows(ss)
+
+  // Copy the previous row's formatting (incl. the walked checkbox) first.
+  if (row > 2) {
+    var width = sheet.getLastColumn()
+    sheet.getRange(row - 1, 1, 1, width).copyTo(sheet.getRange(row, 1, 1, width), { formatOnly: true })
+  }
+  var range = sheet.getRange(row, 1, 1, values.length)
+  range.setNumberFormat('@')
+  range.setValues([values.map(function (v) { return v === undefined || v === null ? '' : String(v) })])
+  if (sheetName === CATEI_SHEET) sheet.getRange(row, C_COL.A_FOST_SCOS + 1).setValue(false)
+
+  SpreadsheetApp.flush()
+  var boxes = {}
+  var groups = {}
+  if (sheetName === CATEI_SHEET) addBoxes(boxes, values[C_COL.ID_PADOC])
+  else groups[row] = true
+  syncGroupNames(ss, boxes, groups, wasBoxMatched, {})
+
+  var result = rawData(ss)
+  result.rowNum = row
+  return result
+}
+
+// Mirrors buildTeams' matching (first group wins a dog; a group with no
+// box match falls back to names). Returns, per group row that lists boxes,
+// { nums, byBox } where byBox is the dogs it claims by box number.
+function matchGroups(gRows, cRows) {
+  var dogs = buildDogList(cRows)
+  var result = {}
+
+  for (var i = 0; i < gRows.length; i++) {
+    if (!normalizePen(cell(gRows[i], G_COL.TARC))) continue
+    var field = dash(cell(gRows[i], G_COL.ID_PADOC))
+    var nums = field ? splitList(field) : []
+
+    var byBox = []
+    if (nums.length) {
+      byBox = dogs.filter(function (d) { return !d.matched && d.idPadoc && nums.indexOf(d.idPadoc) !== -1 })
+      byBox.forEach(function (d) { d.matched = true })
+      result[i + 1] = { nums: nums, byBox: byBox }
+    }
+
+    if (byBox.length === 0) {
+      splitList(dash(cell(gRows[i], G_COL.CATEI_IN_PADOC))).forEach(function (name) {
+        for (var j = 0; j < dogs.length; j++) {
+          if (!dogs[j].matched && dogs[j].name.toUpperCase() === name.toUpperCase()) {
+            dogs[j].matched = true
+            break
+          }
+        }
+      })
+    }
+  }
+
+  return result
+}
+
+// Rows of groups whose dogs are currently matched by box number — for those
+// "Căței în Padoc" is derived data; for the rest it's the source of truth.
+function boxMatchedRows(ss) {
+  var m = matchGroups(
+    ss.getSheetByName(GRUPURI_SHEET).getDataRange().getValues(),
+    ss.getSheetByName(CATEI_SHEET).getDataRange().getValues()
+  )
+  var rows = {}
+  for (var r in m) if (m[r].byBox.length) rows[r] = true
+  return rows
+}
+
+// Rewrites "Căței în Padoc" for the groups this edit affected — but only for
+// groups matched by box (before or after the edit). Groups whose dogs are
+// matched by name keep their names list, and a names cell the client wrote
+// explicitly in this edit is never overridden.
+function syncGroupNames(ss, affectedBoxes, touchedGroups, wasBoxMatched, namesWritten) {
+  var gSheet = ss.getSheetByName(GRUPURI_SHEET)
+  var gRows = gSheet.getDataRange().getValues()
+  var m = matchGroups(gRows, ss.getSheetByName(CATEI_SHEET).getDataRange().getValues())
+
+  for (var r in m) {
+    var row = Number(r)
+    var g = m[r]
+    if (namesWritten[row]) continue
+    var affected = touchedGroups[row] || g.nums.some(function (n) { return affectedBoxes[n] })
+    if (!affected) continue
+    if (g.byBox.length === 0 && !wasBoxMatched[row]) continue
+
+    var names = g.byBox.map(function (d) { return d.name }).join(' / ')
+    if (names !== cell(gRows[row - 1], G_COL.CATEI_IN_PADOC)) {
+      var range = gSheet.getRange(row, G_COL.CATEI_IN_PADOC + 1)
+      range.setNumberFormat('@')
+      range.setValue(names)
+    }
+  }
 }

@@ -8,6 +8,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 16px;
 }
 
@@ -43,6 +45,12 @@
   margin-top: 1px;
 }
 
+.header-buttons {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
 .header-reset {
   flex: 0 0 auto;
   background: var(--white);
@@ -54,6 +62,23 @@
   font-weight: 700;
   color: var(--neutral-900);
   cursor: pointer;
+}
+
+/* Phones: icon-only round buttons. */
+@media (max-width: 600px) {
+  .header-btn-text {
+    display: none;
+  }
+
+  .header-reset {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    font-size: 17px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
 }
 
 .header-bell {

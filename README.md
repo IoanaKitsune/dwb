@@ -68,6 +68,31 @@ of truth, and everyone's app polls it every ~20s.
 **If you ever update the Apps Script code**, redeploy via **Deploy → Manage
 deployments → ✏️ (edit) → New version → Deploy** — the URL stays the same.
 
+## Editing the data (`/editeaza`)
+
+The **✎ Editează** button (next to Resetare, only shown when Apps Script is
+configured) opens an editor that writes straight into the sheet:
+
+- tap a dog → move it to another group (= set its `Nr. Padoc` to one of that
+  group's boxes), split it into a new group, or edit name / harness / tip / box;
+- tap ⋯ on a group → move it to another țarc, edit its boxes, merge it into
+  another group, or delete it (only when empty);
+- **+ Câine nou** / **+ Grup nou** append a row to "Catei" / "Grupuri".
+
+Dogs are never deleted: setting their tip to **Inactiv** hides them from the
+main page (they stay listed under "Inactivi" in the editor, to reactivate).
+Deleting a group blanks its row rather than removing it, so no other row
+numbers shift. Every change can be undone for 5 seconds from the toast.
+
+Writes are guarded: each one carries the value the editor saw, and Apps
+Script refuses the whole change if someone else edited that cell meanwhile.
+After each change, `Căței în Padoc` is rewritten automatically for the
+groups it touched. There is no password — anyone with the link can edit.
+
+**This needs the updated `apps-script/Code.gs`** — after pulling, paste it
+into the Apps Script editor again and redeploy (**Deploy → Manage
+deployments → ✏️ → New version → Deploy**; the URL stays the same).
+
 ### Without Apps Script (read-only mode)
 
 If `VITE_APPS_SCRIPT_URL` isn't set, the app reads the "Grupuri" and "Catei"
