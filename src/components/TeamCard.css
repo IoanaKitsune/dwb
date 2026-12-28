@@ -38,6 +38,17 @@
   color: var(--secondary-700);
 }
 
+/* Walk status overrides the fricos/calm tint (same specificity, declared later). */
+.team-card .team-card-badge-done {
+  background: var(--secondary-100);
+  color: var(--secondary-700);
+}
+
+.team-card .team-card-badge-waiting {
+  background: var(--tertiary-100);
+  color: var(--tertiary-700);
+}
+
 .team-card-badge-label {
   font-size: 9px;
   font-weight: 700;
